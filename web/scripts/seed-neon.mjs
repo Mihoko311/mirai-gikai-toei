@@ -22,6 +22,25 @@ for (const stmt of schemaWithoutComments.split(/;\s*\n/).filter((s) => s.trim())
 const seed = JSON.parse(
   await readFile(new URL("../src/lib/data/seed.json", import.meta.url), "utf8"),
 );
+// seedから外れた旧レコード（訂正で削除した議案など）を先に消す。
+// 残すと公開ページに誤った旧内容が表示され続け、新規投入時に一意制約にも触れる。
+const placeholders = (values) => values.map((_, i) => `$${i + 1}`).join(",");
+const billIds = seed.bills.map((b) => b.id);
+await sql.query(
+  `delete from bill_contents where bill_id not in (${placeholders(billIds)})`,
+  billIds,
+);
+await sql.query(
+  `delete from bills where id not in (${placeholders(billIds)})`,
+  billIds,
+);
+const questionKeys = seed.general_questions.map(
+  (q) => `${q.session_id}:${q.sort_order}`,
+);
+await sql.query(
+  `delete from general_questions where session_id || ':' || sort_order not in (${placeholders(questionKeys)})`,
+  questionKeys,
+);
 for (const s of seed.sessions) {
   await sql`insert into sessions (id,name,kind,starts_on,ends_on,status,summary,source_url,sort_order)
     values (${s.id},${s.name},${s.kind},${s.starts_on},${s.ends_on},${s.status},${s.summary},${s.source_url},${s.sort_order})
